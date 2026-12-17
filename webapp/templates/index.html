@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PuzzleSearch — パズドラ ルート解析</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">PuzzleSearch</span>
+      <span class="brand-sub">パズドラ ルート解析</span>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">スクリーンショットをドロップしてください</div>
+  </header>
+
+  <main class="layout">
+    <!-- 入力 -->
+    <section class="panel panel-input" aria-labelledby="h-input">
+      <h2 id="h-input"><span class="step-no">1</span>スクリーンショット</h2>
+
+      <label id="dropzone" class="dropzone" tabindex="0">
+        <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="dz-empty">
+          <svg class="dz-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="6" y="9" width="36" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            <circle cx="17" cy="19" r="3.5" fill="currentColor"/>
+            <path d="M9 35l10-10 7 7 5-5 8 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+          </svg>
+          <strong>ここに画像をドラッグ＆ドロップ</strong>
+          <span>クリックして選択 ／ <kbd>⌘</kbd>+<kbd>V</kbd> で貼り付け</span>
+        </div>
+        <div class="dz-preview" hidden>
+          <div class="shot-wrap">
+            <img id="shot" alt="読み込んだスクリーンショット">
+            <div id="shot-rect" class="shot-rect" hidden></div>
+          </div>
+          <span class="dz-hint">クリックまたはドロップで別の画像に変更</span>
+        </div>
+      </label>
+
+      <div class="button-row">
+        <button id="btn-random" type="button" class="btn btn-ghost">ランダム盤面で試す</button>
+        <button id="btn-clear" type="button" class="btn btn-ghost" disabled>クリア</button>
+      </div>
+
+      <details id="rect-panel" class="sub-panel" hidden>
+        <summary>盤面の認識範囲を調整 <span id="rect-mode" class="pill">自動検出</span></summary>
+        <p class="help">盤面がずれて認識された場合は、範囲を合わせて再認識してください（単位: px）。</p>
+        <div class="rect-grid">
+          <label>上端 <input id="rect-top" type="number" min="0" step="1"></label>
+          <label>下端 <input id="rect-bottom" type="number" min="0" step="1"></label>
+          <label>左端 <input id="rect-left" type="number" min="0" step="1"></label>
+          <label>右端 <input id="rect-right" type="number" min="0" step="1"></label>
+        </div>
+        <div class="button-row">
+          <button id="btn-rect-apply" type="button" class="btn">この範囲で再認識</button>
+          <button id="btn-rect-auto" type="button" class="btn btn-ghost">自動検出に戻す</button>
+        </div>
+      </details>
+
+      <h2 id="h-settings"><span class="step-no">2</span>探索設定</h2>
+      <div class="settings">
+        <label class="field">
+          <span class="field-label">ビーム幅 <small>大きいほど高精度・低速</small></span>
+          <select id="opt-beam">
+            <option value="500">500（高速）</option>
+            <option value="1000">1000</option>
+            <option value="2000">2000（標準）</option>
+            <option value="5000">5000（高精度）</option>
+            <option value="10000">10000（最高精度・低速）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">最大手数 <output id="opt-moves-out">20</output></span>
+          <input id="opt-moves" type="range" min="5" max="40" step="1" value="20">
+        </label>
+        <button id="btn-solve" type="button" class="btn btn-primary" disabled>この設定で再計算</button>
+      </div>
+    </section>
+
+    <!-- 盤面 -->
+    <section class="panel panel-board" aria-label="盤面">
+      <div class="board-toolbar">
+        <div class="tabs" role="tablist">
+          <button id="tab-sim" type="button" role="tab" class="tab active" aria-selected="true">シミュレーション</button>
+          <button id="tab-shot" type="button" role="tab" class="tab" aria-selected="false" disabled>スクショに重ねる</button>
+        </div>
+        <button id="btn-edit" type="button" class="btn btn-ghost btn-small" disabled aria-pressed="false">✎ 盤面を修正</button>
+      </div>
+
+      <div id="palette" class="palette" hidden>
+        <span class="palette-label">色を選んでマスをクリック:</span>
+        <div id="palette-colors" class="palette-colors"></div>
+        <div class="palette-actions">
+          <button id="btn-edit-cancel" type="button" class="btn btn-ghost btn-small">元に戻す</button>
+          <button id="btn-edit-apply" type="button" class="btn btn-primary btn-small">この盤面で再計算</button>
+        </div>
+      </div>
+
+      <div class="board-stage">
+        <div id="board" class="board">
+          <div id="board-cells" class="board-cells"></div>
+          <canvas id="board-shot" class="board-shot" hidden></canvas>
+          <div id="board-orbs" class="board-orbs"></div>
+          <svg id="board-route" class="board-route" viewBox="0 0 600 500" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div id="board-badges" class="board-badges"></div>
+          <div id="combo-pop" class="combo-pop" aria-hidden="true"></div>
+          <div id="board-empty" class="board-empty">
+            <p>スクリーンショットを読み込むと<br>ここに盤面とルートが表示されます</p>
+          </div>
+          <div id="board-busy" class="board-busy" hidden>
+            <div class="busy-card">
+              <div class="spinner" aria-hidden="true"></div>
+              <div id="busy-text" class="busy-text">解析中…</div>
+              <div class="busy-bar"><div id="busy-fill" class="busy-fill"></div></div>
+              <div id="busy-sub" class="busy-sub"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="player" aria-label="再生コントロール">
+        <div class="player-buttons">
+          <button id="pl-first" type="button" class="icon-btn" title="最初へ (Home)" aria-label="最初へ" disabled>⏮</button>
+          <button id="pl-prev" type="button" class="icon-btn" title="1つ戻る (←)" aria-label="1つ戻る" disabled>◀</button>
+          <button id="pl-play" type="button" class="icon-btn icon-btn-main" title="再生 / 一時停止 (Space)" aria-label="再生" disabled>▶</button>
+          <button id="pl-next" type="button" class="icon-btn" title="1つ進む (→)" aria-label="1つ進む" disabled>▶❘</button>
+          <button id="pl-last" type="button" class="icon-btn" title="最後へ (End)" aria-label="最後へ" disabled>⏭</button>
+        </div>
+        <input id="pl-seek" class="seek" type="range" min="0" max="0" value="0" disabled aria-label="再生位置">
+        <select id="pl-speed" class="speed" aria-label="再生速度">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </div>
+      <div id="frame-label" class="frame-label">&nbsp;</div>
+    </section>
+
+    <!-- 結果 -->
+    <section class="panel panel-result" aria-labelledby="h-result">
+      <h2 id="h-result"><span class="step-no">3</span>結果</h2>
+      <div id="result-empty" class="result-empty">まだ結果はありません。</div>
+      <div id="result" class="result" hidden>
+        <div class="combo-card">
+          <div class="combo-num"><span id="r-combos">0</span><small>コンボ</small></div>
+          <div class="combo-meter"><div id="r-meter" class="combo-meter-fill"></div></div>
+          <div class="combo-sub">理論上の最大 <b id="r-max">0</b> コンボ（落ちコンを除く）</div>
+        </div>
+        <dl class="stats">
+          <div><dt>手数</dt><dd id="r-moves">-</dd></div>
+          <div><dt>開始位置</dt><dd id="r-start">-</dd></div>
+          <div><dt>計算時間</dt><dd id="r-time">-</dd></div>
+          <div><dt>ビーム幅</dt><dd id="r-beam">-</dd></div>
+        </dl>
+
+        <div class="result-block">
+          <div class="block-head">
+            <h3>ルート</h3>
+            <button id="btn-copy" type="button" class="btn btn-ghost btn-small">コピー</button>
+          </div>
+          <ol id="r-route" class="route-chips"></ol>
+        </div>
+
+        <div class="result-block">
+          <h3>消える順番</h3>
+          <ol id="r-cascade" class="cascade-list"></ol>
+          <p class="help">補充されるドロップはランダムなので「落ちコン」は数えていません。実際はこれより増えることがあります。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <script id="app-config" type="application/json">{{ config|tojson }}</script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
