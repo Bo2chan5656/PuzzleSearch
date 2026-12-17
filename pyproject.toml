@@ -1,0 +1,10 @@
+[project]
+name = "puzzlesearch"
+version = "1.0.0"
+description = "パズドラのスクリーンショットから盤面を認識し、ビームサーチでルートを探索するツール"
+requires-python = ">=3.9"
+dependencies = ["opencv-python", "numpy", "flask"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
